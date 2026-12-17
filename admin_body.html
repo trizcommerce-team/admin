@@ -336,9 +336,10 @@ async function loadSeller(s) {
   ui.innerHTML = `<div style="padding:40px 20px;text-align:center;color:var(--muted)">${esc(s.name)}님 캘린더를 불러오는 중이에요…</div>`;
   const draftUrl = new URL(`drafts/${s.repo}/opinion.json?t=${Date.now()}`, location.href).href;   // admin 주소 기준
   const getDraft = async () => { try { const r = await fetch(draftUrl, {cache: "no-store"}); return r.ok ? await r.json() : null; } catch (e) { return null; } };
-  const [cfg, data, ideas, liveOpinion, draft] = await Promise.all([get("config.json"), get("data.json"), get("ideas.json"), get("opinion.json"), getDraft()]);
+  const [cfg, data, ideas, liveOpinion, draft, admMonths] = await Promise.all([get("config.json"), get("data.json"), get("ideas.json"), get("opinion.json"), getDraft(), get("admin_months.json")]);
   const opinion = draft || liveOpinion;
   if (!data) { ui.innerHTML = `<div style="padding:40px 20px;text-align:center;color:var(--muted)">${esc(s.name)}님 캘린더를 불러오지 못했어요. <a href="./">전체 보기로</a></div>`; return; }
+  if (Array.isArray(admMonths) && admMonths.length) data.months = [...admMonths, ...data.months];   // admin 에서만 보는 시트 탭(예: 베르베르 '일상 가이드') → 월별 화면
   data.sheetUrl = `https://docs.google.com/spreadsheets/d/${s.sheet}/edit`;   // 셀러 사이트 data.json 엔 시트 주소가 지워져 있어서 admin 에서만 채움
   window.__ADM = {data, ideas, opinion};
   const seller = (cfg && cfg.seller) || (s.name + "님");
