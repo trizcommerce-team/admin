@@ -222,6 +222,24 @@ details.fold[open] summary::after{transform:rotate(-135deg);margin-top:4px}
 .tl-d span{display:block;font-size:12px;color:var(--muted)}
 .tl-d.open b{color:var(--sun)}
 .tl-d.today b{color:var(--accent)}
+/* 일상 가이드: 업로드 달력 */
+.gcal{background:var(--surface);border-radius:20px;padding:14px 12px 12px;box-shadow:var(--shadow);margin-top:12px}
+.gcal h4{margin:10px 4px 8px;font-size:15px;font-weight:700}
+.gcal-g{display:grid;grid-template-columns:repeat(7,1fr);gap:3px}
+.gcal-g .dow{font-size:11px;color:var(--muted);text-align:center;padding:2px 0 4px}
+.gc-d{min-height:52px;border:0;border-radius:10px;background:transparent;color:var(--ink);font:inherit;padding:5px 2px;display:flex;flex-direction:column;align-items:center;gap:3px;cursor:pointer}
+.gc-d b{font-size:12.5px;font-weight:600;font-variant-numeric:tabular-nums}
+.gc-d.off{visibility:hidden}
+.gc-d.none{opacity:.35;cursor:default}
+.gc-d.story{background:var(--surface-2)}
+.gc-d.up{background:var(--accent-soft)}
+.gc-d.today b{color:var(--accent);text-decoration:underline}
+.gc-t{font-size:9.5px;font-weight:700;line-height:1;padding:3px 3px;white-space:nowrap;letter-spacing:-.04em;border-radius:5px;background:var(--ink);color:var(--bg)}
+.gc-t.post{background:transparent;color:var(--ink);box-shadow:inset 0 0 0 1.3px var(--ink)}
+.gc-sum{font-size:13px;color:var(--muted);margin:2px 4px 0}
+.gc-sum b{color:var(--ink)}
+.gc-leg{display:flex;gap:10px;flex-wrap:wrap;font-size:11.5px;color:var(--muted);margin:10px 4px 0}
+.gc-leg i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:4px;vertical-align:-1px}
 .tl-items{display:flex;flex-direction:column;gap:8px}
 
 .check{width:20px;height:20px;border-radius:6px;display:grid;place-items:center;box-shadow:inset 0 0 0 1.5px var(--line);flex:none}
@@ -1900,6 +1918,25 @@ function noteFolds(notes) {
     return `<details class="fold"${i === 0 ? " open" : ""}><summary>${esc(head)}</summary><div class="fold-body">${rich(body.trim() ? body : n)}</div></details>`;
   }).join("");
 }
+function guideCal(m, mi) { // 일상 가이드 위 달력: 어느 날 피드(릴스·캐러셀)가 올라가는지 한눈에
+  const byKey = Object.fromEntries(m.days.map((d, di) => [d.date, {di, topics: dayGroups(d).topics.map(g => fmtOf(topicTitle(g[0].text)))}]));
+  const all = Object.values(byKey).flatMap(x => x.topics), reels = all.filter(f => f === "reel").length;
+  const cals = [...new Set(m.days.map(d => d.date.slice(0, 7)))].map(ym => {
+    const [y, mo] = ym.split("-").map(Number), n = new Date(y, mo, 0).getDate();
+    const cells = Array(new Date(y, mo - 1, 1).getDay()).fill(["<span class=\"gc-d off\"></span>", false]);
+    for (let i = 1; i <= n; i++) {
+      const k = `${ym}-${String(i).padStart(2, "0")}`, x = byKey[k];
+      if (!x) { cells.push([`<span class="gc-d none"><b>${i}</b></span>`, false]); continue; }
+      const tags = x.topics.map(f => `<span class="gc-t ${f}">${f === "reel" ? "릴스" : f === "post" ? "캐러셀" : FMT[f]}</span>`).join("");
+      cells.push([`<button type="button" class="gc-d ${x.topics.length ? "up" : "story"}${k === TODAY ? " today" : ""}" data-go="gd-${mi}-${x.di}" aria-label="${mo}월 ${i}일 ${x.topics.length ? "피드 업로드" : "스토리만"}"><b>${i}</b>${tags}</button>`, true]);
+    }
+    let weeks = "";   // 가이드 날짜가 하나도 없는 주는 빼고
+    for (let w = 0; w < cells.length; w += 7) { const row = cells.slice(w, w + 7); if (row.some(c => c[1])) weeks += row.map(c => c[0]).join(""); }
+    return `<h4>${y}년 ${mo}월</h4><div class="gcal-g">${DOW.map(w => `<span class="dow">${w}</span>`).join("")}${weeks}</div>`;
+  }).join("");
+  return `<div class="gcal"><div class="gc-sum">피드 업로드 <b>${all.length}회</b> (릴스 ${reels} · 캐러셀 ${all.length - reels}) · 스토리는 매일</div>${cals}
+    <div class="gc-leg"><span><i style="background:var(--accent-soft)"></i>피드 올리는 날</span><span><i style="background:var(--surface-2)"></i>스토리만</span><span>날짜를 누르면 그날 기획으로 이동</span></div></div>`;
+}
 function monthPage(m) {
   const mi = DATA.months.indexOf(m);
   let body = "";
@@ -1914,7 +1951,7 @@ function monthPage(m) {
         return `<button type="button" class="entry" data-m="${mi}:${di}:t${gi}"><span class="fmt ${fmtOf(t)}">${FMT[fmtOf(t)]}</span><span class="e-body"><span class="e-title">${esc(stripFmt(t) || t)}</span>${why ? `<span class="e-prev">${esc(why.text.replace(/\n+/g, " "))}</span>` : ""}</span>${chev}</button>`;
       }).concat(stories.map((x, si) => `<button type="button" class="entry" data-m="${mi}:${di}:s${si}"><span class="fmt story">스토리</span><span class="e-body"><span class="e-title">${esc(storyTitle(x.text))}</span></span>${chev}</button>`));
       const cls = ["tl-d"]; if (d.date === TODAY) cls.push("today");
-      return `<div class="tl-row"><div class="${cls.join(" ")}"><b>${dt.getDate()}일</b><span>${DOW[dt.getDay()]}${d.holiday ? " · " + esc(d.holiday) : ""}</span></div><div class="tl-items">${items.join("") || `<span class="pill line">${esc(d.holiday || "")}</span>`}</div></div>`;
+      return `<div class="tl-row" id="gd-${mi}-${di}"><div class="${cls.join(" ")}"><b>${m.days[0].date.slice(0, 7) !== m.days[m.days.length - 1].date.slice(0, 7) ? `${dt.getMonth() + 1}/${dt.getDate()}` : `${dt.getDate()}일`}</b><span>${DOW[dt.getDay()]}${d.holiday ? " · " + esc(d.holiday) : ""}</span></div><div class="tl-items">${items.join("") || `<span class="pill line">${esc(d.holiday || "")}</span>`}</div></div>`;
     }).join("") + `</div>`;
     if (m.extra.length) body += m.extra.map(x => `<details class="fold"><summary>${esc(x.label)}</summary><div class="fold-body">${rich(x.text)}</div></details>`).join("");
   } else {
@@ -1933,9 +1970,14 @@ function monthPage(m) {
   }
   return `<div class="hero" style="--c:var(--accent)"><span class="swatch"></span><h2>${esc(m.name)} 콘텐츠 캘린더</h2>
       <div class="full">${m.kind === "grid" ? "날짜별 스토리 · 피드 기획" : "기획 콘텐츠 목록 · 체크는 시트의 이행 체크박스"}</div></div>
-    ${noteFolds(m.notes)}${body}`;
+    ${m.kind === "grid" ? guideCal(m, mi) : ""}${noteFolds(m.notes)}${body}`;
 }
 if (!DATA.months.length) document.querySelector('.nav [data-view="v-month"]').hidden = true;
+else if (DATA.months.every(m => String(m.id).startsWith("adm"))) {   // admin 전용 '일상 가이드' 탭만 있으면 이름도 '일상 가이드'
+  document.querySelector('.nav [data-view="v-month"]').lastChild.textContent = "일상 가이드";
+  document.querySelector("#v-month .h-title").textContent = "일상 가이드";
+  document.querySelector("#v-month .eyebrow").textContent = "날짜별 일상 콘텐츠 가이드";
+}
 if (OPINION) document.querySelector('.nav [data-view="v-op"]').hidden = false;
 if (QA_P) {   // 새 양식 시트: '제품별' → '콘텐츠 가이드', '상품 정보' 탭 보이기
   const pb = document.querySelector('.nav [data-view="v-prod"]'); pb.lastChild.textContent = "콘텐츠 가이드";
@@ -1946,6 +1988,8 @@ if (IDEAS) document.querySelector('.nav [data-view="v-idea"]').hidden = false;
 document.querySelector(".nav").style.gridTemplateColumns = `repeat(${document.querySelectorAll(".nav button:not([hidden])").length},1fr)`;
 const monthPager = makePager($("#month-tabs"), $("#month-pager"), DATA.months, m => esc(m.name), monthPage, "monthIdx");
 $("#month-pager").addEventListener("click", ev => {
+  const go = ev.target.closest("[data-go]");
+  if (go) { const row = document.getElementById(go.dataset.go); if (row) { row.scrollIntoView({behavior: "smooth", block: "start"}); row.animate([{background: "var(--accent-soft)"}, {background: "transparent"}], {duration: 1400}); } return; }
   const b = ev.target.closest(".entry[data-m]"); if (!b) return;
   NEW?.see(NEW.monthKey(b.dataset.m));
   const [mi, a, c] = b.dataset.m.split(":");
